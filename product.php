@@ -1302,9 +1302,75 @@ $related_stmt->close();
                         <div class="product-image">
                             <?php if ($related['main_image_url']): ?>
                                 <?php if ($related['is_video']): ?>
-                                <video src="<?php echo htmlspecialchars($related['main_image_url']); ?>" 
-                                       muted loop playsinline>
-                                </video>
+                                    <?php 
+                                    $is_external_video = strpos($related['main_image_url'], 'http') === 0 && 
+                                        strpos($related['main_image_url'], $_SERVER['HTTP_HOST']) === false;
+                                    
+                                    if ($is_external_video) {
+                                        if (strpos($related['main_image_url'], 'youtube.com') !== false || 
+                                            strpos($related['main_image_url'], 'youtu.be') !== false ||
+                                            strpos($related['main_image_url'], 'youtube.com/shorts/') !== false) {
+                                            // Extract YouTube video ID (including Shorts)
+                                            $video_id = '';
+                                            if (strpos($related['main_image_url'], 'youtube.com/shorts/') !== false) {
+                                                // Handle YouTube Shorts URL
+                                                $parts = explode('youtube.com/shorts/', $related['main_image_url']);
+                                                $video_id = $parts[1];
+                                                $video_id = preg_split('/[?&]/', $video_id)[0];
+                                            } elseif (strpos($related['main_image_url'], 'youtu.be') !== false) {
+                                                // Handle youtu.be short URL
+                                                $video_id = explode('youtu.be/', $related['main_image_url'])[1];
+                                                $video_id = preg_split('/[?&]/', $video_id)[0];
+                                            } else {
+                                                // Handle regular YouTube URL
+                                                $video_parts = explode('v=', $related['main_image_url']);
+                                                if (isset($video_parts[1])) {
+                                                    $video_id = preg_split('/[&?]/', $video_parts[1])[0];
+                                                } else {
+                                                    $video_id = '';
+                                                }
+                                            }
+                                    ?>
+                                            <div style="width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; position: relative;">
+                                                <iframe src="https://www.youtube.com/embed/<?php echo $video_id; ?>?autoplay=0&mute=1&loop=0&rel=0" 
+                                                        frameborder="0" 
+                                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                                                        allowfullscreen
+                                                        style="width: 100%; height: 100%; display: block;">
+                                                </iframe>
+                                            </div>
+                                    <?php
+                                        } elseif (strpos($related['main_image_url'], 'vimeo.com') !== false) {
+                                            // Extract Vimeo video ID
+                                            $path_parts = parse_url($related['main_image_url']);
+                                            $path_segments = explode('/', $path_parts['path']);
+                                            $video_id = end($path_segments);
+                                            $video_id = preg_split('/[?&]/', $video_id)[0];
+                                    ?>
+                                            <div style="width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; position: relative;">
+                                                <iframe src="https://player.vimeo.com/video/<?php echo $video_id; ?>?autoplay=0&loop=0" 
+                                                        frameborder="0" 
+                                                        allow="autoplay; fullscreen" 
+                                                        allowfullscreen
+                                                        style="width: 100%; height: 100%; display: block;">
+                                                </iframe>
+                                            </div>
+                                    <?php
+                                        } else {
+                                    ?>
+                                            <video src="<?php echo htmlspecialchars($related['main_image_url']); ?>" 
+                                                   muted loop playsinline>
+                                            </video>
+                                    <?php
+                                        }
+                                    } else {
+                                    ?>
+                                        <video src="<?php echo htmlspecialchars($related['main_image_url']); ?>" 
+                                               muted loop playsinline>
+                                        </video>
+                                    <?php
+                                    }
+                                    ?>
                                 <?php else: ?>
                                 <img src="<?php echo htmlspecialchars($related['main_image_url']); ?>" 
                                      alt="<?php echo htmlspecialchars($related['name']); ?>">
@@ -1439,31 +1505,128 @@ $related_stmt->close();
             const isVideo = media.is_video == 1;
             
             if (isVideo) {
-                container.innerHTML = `
-                    <video class="main-media" id="mainMedia" 
-                           src="${media.url}" 
-                           controls autoplay muted loop playsinline>
-                    </video>
-                    <div class="video-control-overlay">
-                        <button class="video-control-btn" onclick="togglePlay()">
-                            <i class="fas fa-play" id="playIcon"></i>
-                        </button>
-                        <button class="video-control-btn" onclick="toggleMute()">
-                            <i class="fas fa-volume-up" id="muteIcon"></i>
-                        </button>
-                        <button class="video-control-btn" onclick="toggleFullscreen()">
-                            <i class="fas fa-expand"></i>
-                        </button>
-                    </div>
-                    ${currentColorMedia.length > 1 ? `
-                    <div class="image-nav prev" onclick="prevMedia()">
-                        <i class="fas fa-chevron-left"></i>
-                    </div>
-                    <div class="image-nav next" onclick="nextMedia()">
-                        <i class="fas fa-chevron-right"></i>
-                    </div>
-                    ` : ''}
-                `;
+                // Check if the URL is an external link (YouTube, Vimeo, etc.)
+                const isExternalVideo = media.url.startsWith('http') && !media.url.includes(window.location.hostname);
+                
+                if (isExternalVideo) {
+                    // For external videos, we'll use an iframe or embed
+                    // Check if it's a YouTube URL
+                    if (media.url.includes('youtube.com') || media.url.includes('youtu.be')) {
+                        // Extract YouTube video ID (including Shorts)
+                        let videoId = "";
+                        if (media.url.includes("youtube.com/shorts/")) {
+                            // Handle YouTube Shorts URL
+                            const parts = media.url.split("youtube.com/shorts/");
+                            videoId = parts[1].split(/[?&]/)[0];
+                        } else if (media.url.includes("youtu.be")) {
+                            // Handle youtu.be short URL
+                            videoId = media.url.split("youtu.be/")[1].split(/[?&]/)[0];
+                        } else {
+                            // Handle regular YouTube URL
+                            videoId = media.url.split("v=")[1].split(/[&\?]/)[0];
+                        }
+                        
+                        container.innerHTML = `
+                            <div class="main-media" style="width: 100%; height: 100%; background: #000;">
+                                <iframe class="main-media" 
+                                        src="https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&loop=1&playlist=${videoId}" 
+                                        frameborder="0" 
+                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                                        allowfullscreen
+                                        style="width: 100%; height: 100%; display: block;">
+                                </iframe>
+                            </div>
+                            ${currentColorMedia.length > 1 ? `
+                            <div class="image-nav prev" onclick="prevMedia()">
+                                <i class="fas fa-chevron-left"></i>
+                            </div>
+                            <div class="image-nav next" onclick="nextMedia()">
+                                <i class="fas fa-chevron-right"></i>
+                            </div>
+                            ` : ''}
+                        `;
+                    } 
+                    // Check if it's a Vimeo URL
+                    else if (media.url.includes('vimeo.com')) {
+                        // Extract Vimeo video ID
+                        const videoId = media.url.split('/').pop().split('?')[0];
+                        
+                        container.innerHTML = `
+                            <div class="main-media" style="width: 100%; height: 100%; background: #000;">
+                                <iframe class="main-media" 
+                                        src="https://player.vimeo.com/video/${videoId}?autoplay=1&loop=1" 
+                                        frameborder="0" 
+                                        allow="autoplay; fullscreen" 
+                                        allowfullscreen
+                                        style="width: 100%; height: 100%; display: block;">
+                                </iframe>
+                            </div>
+                            ${currentColorMedia.length > 1 ? `
+                            <div class="image-nav prev" onclick="prevMedia()">
+                                <i class="fas fa-chevron-left"></i>
+                            </div>
+                            <div class="image-nav next" onclick="nextMedia()">
+                                <i class="fas fa-chevron-right"></i>
+                            </div>
+                            ` : ''}
+                        `;
+                    } 
+                    // For other external video URLs (direct links to mp4, etc.)
+                    else {
+                        container.innerHTML = `
+                            <video class="main-media" id="mainMedia" 
+                                   src="${media.url}" 
+                                   controls autoplay muted loop playsinline>
+                            </video>
+                            <div class="video-control-overlay">
+                                <button class="video-control-btn" onclick="togglePlay()">
+                                    <i class="fas fa-play" id="playIcon"></i>
+                                </button>
+                                <button class="video-control-btn" onclick="toggleMute()">
+                                    <i class="fas fa-volume-up" id="muteIcon"></i>
+                                </button>
+                                <button class="video-control-btn" onclick="toggleFullscreen()">
+                                    <i class="fas fa-expand"></i>
+                                </button>
+                            </div>
+                            ${currentColorMedia.length > 1 ? `
+                            <div class="image-nav prev" onclick="prevMedia()">
+                                <i class="fas fa-chevron-left"></i>
+                            </div>
+                            <div class="image-nav next" onclick="nextMedia()">
+                                <i class="fas fa-chevron-right"></i>
+                            </div>
+                            ` : ''}
+                        `;
+                    }
+                } else {
+                    // Local video file
+                    container.innerHTML = `
+                        <video class="main-media" id="mainMedia" 
+                               src="${media.url}" 
+                               controls autoplay muted loop playsinline>
+                        </video>
+                        <div class="video-control-overlay">
+                            <button class="video-control-btn" onclick="togglePlay()">
+                                <i class="fas fa-play" id="playIcon"></i>
+                            </button>
+                            <button class="video-control-btn" onclick="toggleMute()">
+                                <i class="fas fa-volume-up" id="muteIcon"></i>
+                            </button>
+                            <button class="video-control-btn" onclick="toggleFullscreen()">
+                                <i class="fas fa-expand"></i>
+                            </button>
+                        </div>
+                        ${currentColorMedia.length > 1 ? `
+                        <div class="image-nav prev" onclick="prevMedia()">
+                            <i class="fas fa-chevron-left"></i>
+                        </div>
+                        <div class="image-nav next" onclick="nextMedia()">
+                            <i class="fas fa-chevron-right"></i>
+                        </div>
+                        ` : ''}
+                    `;
+                }
             } else {
                 container.innerHTML = `
                     <img class="main-media" id="mainMedia" 
@@ -1499,12 +1662,30 @@ $related_stmt->close();
                 thumb.onclick = () => showMedia(index);
                 
                 if (media.is_video == 1) {
-                    thumb.innerHTML = `
-                        <video class="thumbnail-video" src="${media.url}" muted playsinline></video>
-                        <div class="video-indicator">
-                            <i class="fas fa-play"></i>
-                        </div>
-                    `;
+                    // Check if the URL is an external link (YouTube, Vimeo, etc.)
+                    const isExternalVideo = media.url.startsWith('http') && !media.url.includes(window.location.hostname);
+                    
+                    if (isExternalVideo) {
+                        // For external videos in thumbnails, show a placeholder with video icon
+                        thumb.innerHTML = `
+                            <div class="thumbnail-video" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #000; position: relative;">
+                                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);">
+                                    <i class="fas fa-play-circle" style="color: white; font-size: 2em;"></i>
+                                </div>
+                                <div class="video-indicator">
+                                    <i class="fas fa-play"></i>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        // Local video file
+                        thumb.innerHTML = `
+                            <video class="thumbnail-video" src="${media.url}" muted playsinline></video>
+                            <div class="video-indicator">
+                                <i class="fas fa-play"></i>
+                            </div>
+                        `;
+                    }
                 } else {
                     thumb.innerHTML = `<img src="${media.url}" alt="Thumbnail ${index + 1}">`;
                 }

@@ -257,6 +257,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 }
                             }
                         }
+                        
+                        // Handle video links
+                        $video_links = $_POST['color_video_links_' . $color_id] ?? [];
+                        if (!empty($video_links)) {
+                            foreach ($video_links as $key => $video_link) {
+                                if (!empty(trim($video_link))) {
+                                    // Validate URL format
+                                    if (filter_var(trim($video_link), FILTER_VALIDATE_URL)) {
+                                        // Insert video link record
+                                        $video_stmt = $conn->prepare("
+                        INSERT INTO product_color_images 
+                        (product_id, color_id, image_url, is_video, display_order, is_main_image) 
+                        VALUES (?, ?, ?, 1, ?, ?)
+                    ");
+                                        // Check if this is the first media item for this color
+                                        $check_main = $conn->query("SELECT COUNT(*) as count FROM product_color_images WHERE product_id = $product_id AND color_id = $color_id");
+                                        $count_result = $check_main->fetch_assoc();
+                                        $is_main = ($count_result['count'] == 0) ? 1 : 0;
+
+                                        $display_order = 999 + $key; // Set higher order for links to come after uploaded videos
+                                        $video_stmt->bind_param("iisii", $product_id, $color_id, trim($video_link), $display_order, $is_main);
+                                        $video_stmt->execute();
+                                        $video_stmt->close();
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     $conn->commit();
@@ -2472,6 +2499,24 @@ $growth_rates = calculateGrowthRates($conn);
                                                 </div>
                                                 <small class="text-gray-500">MP4, MOV, AVI, WebM formats supported</small>
                                             </div>
+                                            
+                                            <!-- Add video links -->
+                                            <div class="mb-4">
+                                                <label class="form-label">Add Video Links for
+                                                    <?php echo htmlspecialchars($color['name']); ?></label>
+                                                <div class="video-link-fields space-y-2"
+                                                    id="video-link-fields-<?php echo $color['id']; ?>">
+                                                    <div class="flex gap-2">
+                                                        <input type="url" name="color_video_links_<?php echo $color['id']; ?>[]"
+                                                            class="form-control flex-1" placeholder="https://example.com/video.mp4 or YouTube/Vimeo link">
+                                                        <button type="button" class="btn btn-sm btn-secondary"
+                                                            onclick="addVideoLinkField(<?php echo $color['id']; ?>)">
+                                                            <i class="fas fa-plus"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <small class="text-gray-500">Enter valid video URLs (YouTube, Vimeo, direct video links, etc.)</small>
+                                            </div>
                                         </div>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
@@ -2521,6 +2566,22 @@ $growth_rates = calculateGrowthRates($conn);
                                                 </div>
                                             </div>
                                             <small class="text-gray-500">MP4, MOV, AVI, WebM formats supported</small>
+                                        </div>
+                                        
+                                        <!-- Add video links -->
+                                        <div class="mb-4">
+                                            <label class="form-label">Add Video Links for {colorName}</label>
+                                            <div class="video-link-fields space-y-2" id="video-link-fields-{colorId}">
+                                                <div class="flex gap-2">
+                                                    <input type="url" name="color_video_links_{colorId}[]"
+                                                        class="form-control flex-1" placeholder="https://example.com/video.mp4 or YouTube/Vimeo link">
+                                                    <button type="button" class="btn btn-sm btn-secondary"
+                                                        onclick="addVideoLinkField('{colorId}')">
+                                                        <i class="fas fa-plus"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <small class="text-gray-500">Enter valid video URLs (YouTube, Vimeo, direct video links, etc.)</small>
                                         </div>
                                     </div>
                                 </template>
@@ -3943,6 +4004,22 @@ $growth_rates = calculateGrowthRates($conn);
             newField.className = 'flex gap-2';
             newField.innerHTML = `
             <input type="file" name="color_videos_${colorId}[]" class="form-control flex-1" accept="video/*">
+            <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">
+                <i class="fas fa-minus"></i>
+            </button>
+        `;
+            container.appendChild(newField);
+        }
+
+        // Add video link field
+        function addVideoLinkField(colorId) {
+            const container = document.getElementById(`video-link-fields-${colorId}`);
+            if (!container) return;
+
+            const newField = document.createElement('div');
+            newField.className = 'flex gap-2';
+            newField.innerHTML = `
+            <input type="url" name="color_video_links_${colorId}[]" class="form-control flex-1" placeholder="https://example.com/video.mp4 or YouTube/Vimeo link">
             <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">
                 <i class="fas fa-minus"></i>
             </button>
