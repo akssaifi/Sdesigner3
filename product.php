@@ -1308,13 +1308,21 @@ $related_stmt->close();
                                     
                                     if ($is_external_video) {
                                         if (strpos($related['main_image_url'], 'youtube.com') !== false || 
-                                            strpos($related['main_image_url'], 'youtu.be') !== false) {
-                                            // Extract YouTube video ID
+                                            strpos($related['main_image_url'], 'youtu.be') !== false ||
+                                            strpos($related['main_image_url'], 'youtube.com/shorts/') !== false) {
+                                            // Extract YouTube video ID (including Shorts)
                                             $video_id = '';
-                                            if (strpos($related['main_image_url'], 'youtu.be') !== false) {
+                                            if (strpos($related['main_image_url'], 'youtube.com/shorts/') !== false) {
+                                                // Handle YouTube Shorts URL
+                                                $parts = explode('youtube.com/shorts/', $related['main_image_url']);
+                                                $video_id = $parts[1];
+                                                $video_id = preg_split('/[?&]/', $video_id)[0];
+                                            } elseif (strpos($related['main_image_url'], 'youtu.be') !== false) {
+                                                // Handle youtu.be short URL
                                                 $video_id = explode('youtu.be/', $related['main_image_url'])[1];
                                                 $video_id = preg_split('/[?&]/', $video_id)[0];
                                             } else {
+                                                // Handle regular YouTube URL
                                                 $video_parts = explode('v=', $related['main_image_url']);
                                                 if (isset($video_parts[1])) {
                                                     $video_id = preg_split('/[&?]/', $video_parts[1])[0];
@@ -1504,12 +1512,18 @@ $related_stmt->close();
                     // For external videos, we'll use an iframe or embed
                     // Check if it's a YouTube URL
                     if (media.url.includes('youtube.com') || media.url.includes('youtu.be')) {
-                        // Extract YouTube video ID
-                        let videoId = '';
-                        if (media.url.includes('youtu.be')) {
-                            videoId = media.url.split('youtu.be/')[1].split(/[?&]/)[0];
+                        // Extract YouTube video ID (including Shorts)
+                        let videoId = "";
+                        if (media.url.includes("youtube.com/shorts/")) {
+                            // Handle YouTube Shorts URL
+                            const parts = media.url.split("youtube.com/shorts/");
+                            videoId = parts[1].split(/[?&]/)[0];
+                        } else if (media.url.includes("youtu.be")) {
+                            // Handle youtu.be short URL
+                            videoId = media.url.split("youtu.be/")[1].split(/[?&]/)[0];
                         } else {
-                            videoId = media.url.split('v=')[1].split(/[&\?]/)[0];
+                            // Handle regular YouTube URL
+                            videoId = media.url.split("v=")[1].split(/[&\?]/)[0];
                         }
                         
                         container.innerHTML = `
