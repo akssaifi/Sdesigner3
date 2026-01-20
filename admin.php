@@ -57,17 +57,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // New: Handle unstitched specific fields - only for unstitched products
         $price_per_meter = NULL;
         $length_in_meters = NULL;
+        $price_type = NULL;
 
         // In form processing section, after getting other fields:
         $stitch_charges = isset($_POST['stitch_charges']) ? floatval($_POST['stitch_charges']) : 0;
 
         if ($product_type === 'unstitched') {
-            $price_per_meter = isset($_POST['price_per_meter']) ? floatval($_POST['price_per_meter']) : NULL;
-            $length_in_meters = isset($_POST['length_in_meters']) ? floatval($_POST['length_in_meters']) : NULL;
+            $price_type = $_POST['price_type'] ?? NULL;
+            
+            if ($price_type === 'per_meter') {
+                $price_per_meter = isset($_POST['price_per_meter']) ? floatval($_POST['price_per_meter']) : NULL;
+                $length_in_meters = isset($_POST['length_in_meters']) ? floatval($_POST['length_in_meters']) : NULL;
+                
+                // For per meter pricing, we don't set the main price field
+                $price = 0; // Will be calculated dynamically based on length
+            } elseif ($price_type === 'total') {
+                $price = isset($_POST['price']) ? floatval($_POST['price']) : 0;
+                
+                // For total pricing, we don't set price per meter or length
+                $price_per_meter = NULL;
+                $length_in_meters = NULL;
+            }
         }
 
         // Validate required fields
-        if (empty($name) || empty($price) || $category_id <= 0) {
+        $valid_price = false;
+        if ($product_type === 'unstitched') {
+            // For unstitched products, validate based on price type
+            if ($price_type === 'total' && !empty($price)) {
+                $valid_price = true;
+            } elseif ($price_type === 'per_meter' && !empty($price_per_meter)) {
+                $valid_price = true;
+            }
+        } else {
+            // For other product types, validate the main price field
+            if (!empty($price)) {
+                $valid_price = true;
+            }
+        }
+
+        if (empty($name) || !$valid_price || $category_id <= 0) {
             $error = "Please fill in all required fields (Name, Price, Category)";
         } elseif (empty($colors)) {
             $error = "Please select at least one color for the product";
@@ -2320,22 +2349,44 @@ $growth_rates = calculateGrowthRates($conn);
                             <?php if ($currentSection === 'unstitched'): ?>
                                 <div class="form-row">
                                     <div class="form-group">
+                                        <label class="form-label">Price Type *</label>
+                                        <select name="price_type" class="form-control" id="priceType" required>
+                                            <option value="">Select Price Type</option>
+                                            <option value="total" <?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'total') ? 'selected' : ''; ?>>Total Price</option>
+                                            <option value="per_meter" <?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'per_meter') ? 'selected' : ''; ?>>Price Per Meter</option>
+                                        </select>
+                                        <small class="text-gray-500">Choose whether to enter total price or price per meter (for unstitched only)</small>
+                                    </div>
+                                </div>
+                                
+                                <div class="form-row">
+                                    <div class="form-group" id="totalPriceGroup" style="<?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'per_meter') ? 'display:none;' : ''; ?>">
+                                        <label class="form-label">Total Price (₹)</label>
+                                        <input type="number" name="price" class="form-control" step="0.01" min="0"
+                                            value="<?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'total') ? (isset($edit_product['price']) ? $edit_product['price'] : '') : ''; ?>"
+                                            placeholder="2999.00">
+                                        <small class="text-gray-500">Total price of the unstitched item</small>
+                                    </div>
+                                    
+                                    <div class="form-group" id="pricePerMeterGroup" style="<?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'total') ? 'display:none;' : ''; ?>">
                                         <label class="form-label">Price per Meter (₹)</label>
                                         <input type="number" name="price_per_meter" class="form-control" step="0.01" min="0"
-                                            value="<?php echo isset($edit_product['price_per_meter']) ? $edit_product['price_per_meter'] : ''; ?>"
+                                            value="<?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'per_meter') ? (isset($edit_product['price_per_meter']) ? $edit_product['price_per_meter'] : '') : ''; ?>"
                                             placeholder="299.00">
                                         <small class="text-gray-500">Price per meter of fabric (for unstitched only)</small>
                                     </div>
 
-                                    <div class="form-group">
+                                    <div class="form-group" id="lengthGroup" style="<?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'total') ? 'display:none;' : ''; ?>">
                                         <label class="form-label">Length (meters)</label>
                                         <input type="number" name="length_in_meters" class="form-control" step="0.01" min="0"
-                                            value="<?php echo isset($edit_product['length_in_meters']) ? $edit_product['length_in_meters'] : ''; ?>"
+                                            value="<?php echo (isset($edit_product['price_type']) && $edit_product['price_type'] === 'per_meter') ? (isset($edit_product['length_in_meters']) ? $edit_product['length_in_meters'] : '') : ''; ?>"
                                             placeholder="2.5">
                                         <small class="text-gray-500">Length of fabric in meters (for unstitched only)</small>
                                     </div>
+                                </div>
 
-                                    <!-- ADD THIS NEW FIELD -->
+                                <!-- ADD THIS NEW FIELD -->
+                                <div class="form-row">
                                     <div class="form-group">
                                         <label class="form-label">Stitch Charges (₹)</label>
                                         <input type="number" name="stitch_charges" class="form-control" step="0.01" min="0"
@@ -2347,6 +2398,41 @@ $growth_rates = calculateGrowthRates($conn);
                             <?php endif; ?>
 
                             <!-- Colors Selection - COMPULSORY -->
+
+                            <script>
+                                <?php if ($currentSection === 'unstitched'): ?>
+                                // Handle price type selection for unstitched products
+                                document.addEventListener('DOMContentLoaded', function() {
+                                    const priceTypeSelect = document.getElementById('priceType');
+                                    const totalPriceGroup = document.getElementById('totalPriceGroup');
+                                    const pricePerMeterGroup = document.getElementById('pricePerMeterGroup');
+                                    const lengthGroup = document.getElementById('lengthGroup');
+                                    
+                                    if (priceTypeSelect) {
+                                        priceTypeSelect.addEventListener('change', function() {
+                                            const selectedValue = this.value;
+                                            
+                                            if (selectedValue === 'total') {
+                                                // Show total price field, hide price per meter and length
+                                                totalPriceGroup.style.display = 'block';
+                                                pricePerMeterGroup.style.display = 'none';
+                                                lengthGroup.style.display = 'none';
+                                            } else if (selectedValue === 'per_meter') {
+                                                // Hide total price field, show price per meter and length
+                                                totalPriceGroup.style.display = 'none';
+                                                pricePerMeterGroup.style.display = 'block';
+                                                lengthGroup.style.display = 'block';
+                                            } else {
+                                                // If no selection, hide all
+                                                totalPriceGroup.style.display = 'none';
+                                                pricePerMeterGroup.style.display = 'none';
+                                                lengthGroup.style.display = 'none';
+                                            }
+                                        });
+                                    }
+                                });
+                                <?php endif; ?>
+                            </script>
                             <div class="form-group">
                                 <label class="form-label">Available Colors * <span class="text-red-500">(Select at least
                                         one)</span></label>

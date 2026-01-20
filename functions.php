@@ -647,4 +647,107 @@ function getProductImagesAndVideos($conn, $product_id, $color_id) {
         'videos' => $videos
     ];
 }
+
+/**
+ * Get a single product by ID with all related information
+ */
+function getProductById($conn, $product_id) {
+    $stmt = $conn->prepare("
+        SELECT p.*, c.name as category_name 
+        FROM products p 
+        LEFT JOIN categories c ON p.category_id = c.id 
+        WHERE p.id = ?
+    ");
+    $stmt->bind_param("i", $product_id);
+    $stmt->execute();
+    $product = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if ($product) {
+        // Get product colors
+        $color_stmt = $conn->prepare("
+            SELECT c.id, c.name, c.hex_code 
+            FROM colors c 
+            JOIN product_colors pc ON c.id = pc.color_id 
+            WHERE pc.product_id = ?
+        ");
+        $color_stmt->bind_param("i", $product_id);
+        $color_stmt->execute();
+        $colors_result = $color_stmt->get_result();
+        
+        $colors = [];
+        while ($color = $colors_result->fetch_assoc()) {
+            $colors[] = $color;
+        }
+        $color_stmt->close();
+        
+        $product['colors'] = $colors;
+    }
+    
+    return $product;
+}
+
+/**
+ * Get products by type with pagination
+ */
+function getProductsByType($conn, $product_type, $limit = 50) {
+    $stmt = $conn->prepare("
+        SELECT p.*, c.name as category_name 
+        FROM products p 
+        LEFT JOIN categories c ON p.category_id = c.id 
+        WHERE p.product_type = ? AND p.is_active = 1 
+        ORDER BY p.created_at DESC 
+        LIMIT ?
+    ");
+    $stmt->bind_param("si", $product_type, $limit);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    $products = [];
+    while ($product = $result->fetch_assoc()) {
+        $products[] = $product;
+    }
+    $stmt->close();
+    
+    return $products;
+}
+
+/**
+ * Get main image for a product
+ */
+function getMainProductImage($conn, $product_id) {
+    $stmt = $conn->prepare("
+        SELECT * FROM product_color_images 
+        WHERE product_id = ? AND is_main_image = 1 
+        LIMIT 1
+    ");
+    $stmt->bind_param("i", $product_id);
+    $stmt->execute();
+    $image = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    
+    return $image;
+}
+
+/**
+ * Get all colors for a product
+ */
+function getProductColors($conn, $product_id) {
+    $stmt = $conn->prepare("
+        SELECT c.* FROM colors c 
+        JOIN product_colors pc ON c.id = pc.color_id 
+        WHERE pc.product_id = ?
+    ");
+    $stmt->bind_param("i", $product_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    $colors = [];
+    while ($color = $result->fetch_assoc()) {
+        $colors[] = $color;
+    }
+    $stmt->close();
+    
+    return $colors;
+}
 ?>
